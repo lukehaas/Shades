@@ -1,6 +1,6 @@
 {
   "name": "shades-app",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A Chrome and Firefox extension that provides color filter overlays to make browsing more comfortable",
   "type": "module",
   "scripts": {
