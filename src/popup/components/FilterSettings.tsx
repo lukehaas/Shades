@@ -1,17 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { browser } from 'wxt/browser';
+import { browser, type Browser } from 'wxt/browser';
 import { useApp } from '../context/AppContext';
-import {
-  getFilterById,
-  generateFilterCSS,
-  resolveFilterMessage,
-} from '../../utils/filters';
-import { getStorageData } from '../../utils/storage';
+import { getFilterById, generateFilterCSS } from '../../utils/filters';
 import type {
   FilterId,
   FilterSettings as FilterSettingsType,
 } from '../../types/filters';
-import type { ContentMessage } from '../../types/messages';
+import { PREVIEW_PORT_PREFIX, type ContentMessage } from '../../types/messages';
 
 interface FilterSettingsProps {
   filterId: FilterId;
@@ -25,7 +20,6 @@ const FilterSettings = ({
   onApply,
 }: FilterSettingsProps) => {
   const {
-    currentDomain,
     applyFilter,
     defaultFilter,
     filterSettings,
@@ -79,33 +73,43 @@ const FilterSettings = ({
     sendPreview(settings);
   }, [settings, sendPreview]);
 
+  // Hold a port to the background while this screen is open. When it closes,
+  // the background re-applies the saved filter, undoing the preview. That
+  // covers Cancel and also the popup closing (Escape, clicking elsewhere),
+  // which the popup itself gets no chance to handle
+  useEffect(() => {
+    let port: Browser.runtime.Port | undefined;
+    let unmounted = false;
+
+    const connect = (tabId: number) => {
+      port = browser.runtime.connect({
+        name: `${PREVIEW_PORT_PREFIX}${tabId}`,
+      });
+      // Chrome stops an idle service worker, which drops the port
+      port.onDisconnect.addListener(() => {
+        if (!unmounted) connect(tabId);
+      });
+    };
+
+    browser.tabs
+      .query({ active: true, currentWindow: true })
+      .then(([tab]) => {
+        if (!unmounted && tab?.id) connect(tab.id);
+      })
+      .catch((error) => console.error('Error opening preview port:', error));
+
+    return () => {
+      unmounted = true;
+      port?.disconnect();
+    };
+  }, []);
+
   if (!filter) {
     return <div>Filter not found</div>;
   }
 
   const handleReset = () => {
     setSettings(filter.defaultSettings);
-  };
-
-  const handleCancel = async () => {
-    // Revert to the saved filter state by re-applying what's in storage
-    try {
-      const [tab] = await browser.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      if (tab?.id) {
-        const data = await getStorageData();
-        const message: ContentMessage = resolveFilterMessage(
-          data,
-          currentDomain
-        );
-        await browser.tabs.sendMessage(tab.id, message);
-      }
-    } catch (error) {
-      console.error('Error reverting filter:', error);
-    }
-    onCancel();
   };
 
   const handleApply = async () => {
@@ -205,7 +209,7 @@ const FilterSettings = ({
 
       <div className="flex gap-3">
         <button
-          onClick={handleCancel}
+          onClick={onCancel}
           className="flex-1 px-4 py-2 text-slate-200 bg-slate-700 border border-slate-600 rounded-lg hover:bg-slate-600 transition font-medium"
         >
           Cancel

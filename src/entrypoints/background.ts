@@ -11,7 +11,7 @@ import {
   getStorageData,
 } from '../utils/storage';
 import { resolveFilterMessage } from '../utils/filters';
-import type { ContentMessage } from '../types/messages';
+import { PREVIEW_PORT_PREFIX, type ContentMessage } from '../types/messages';
 
 // Pages where browsers never run extension content scripts
 const RESTRICTED_URL_PREFIXES = [
@@ -40,6 +40,15 @@ export default defineBackground(() => {
     } else if (command === 'toggle-invert') {
       await toggleSolarEclipse();
     }
+  });
+
+  // The filter settings screen previews unsaved settings on the page. When it
+  // goes away (Cancel, Apply, or the popup closing via Escape or a click
+  // elsewhere), restore what's saved so a preview never lingers
+  browser.runtime.onConnect.addListener((port) => {
+    if (!port.name.startsWith(PREVIEW_PORT_PREFIX)) return;
+    const tabId = Number(port.name.slice(PREVIEW_PORT_PREFIX.length));
+    port.onDisconnect.addListener(() => applyFilterToTab(tabId));
   });
 
   browser.tabs.onActivated.addListener(async (activeInfo) => {

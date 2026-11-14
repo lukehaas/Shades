@@ -15,6 +15,13 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* One visible focus style for keyboard users. Shown only for keyboard focus,
+   not mouse clicks. Inputs that draw their own focus ring keep it */
+:focus-visible {
+  outline: 2px solid theme('colors.primary.400');
+  outline-offset: 2px;
+}
+
 /* Height fits the main view exactly: header + domain + three rows of filters + padding.
    Firefox caps popups at 800x600 */
 #root {
